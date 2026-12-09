@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tryout Evaluator</title>
+<meta name="description" content="A volleyball tryout evaluation tool. A coach picks an age group, player count and tryout number, then logs quick 1–5 ratings by player number on skills like serve, pass, attack, block and character. It has a decision board for roster categories, search and review, a circle-back list of players with few observations, and Excel export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday work tool, fast and courtside
+   IDEA a scout's clipboard: numbered players, quick marks, sorted into piles
+   PICTURE the wall of numbered tiles, each showing category and how often the player has been seen
+   COLOUR neutral greys: charcoal header, white panels, muted status and rating colours
+   TYPE Barlow Condensed for numbers and titles, Barlow for text
+   LAYOUT tiles left, entry panel right (sticky); phone: picker, panel, tiles */
+:root{color-scheme:light dark;--bg:light-dark(#f5f5f4,#121212);--panel:light-dark(#ffffff,#1c1c1c);--ink:light-dark(#1c1c1c,#ececec);--mut:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#e2e2e0,#2e2e2e);--court:light-dark(#2b2b2b,#262626);--acc:light-dark(#3a3a3a,#cfcfcf);--acc-ink:light-dark(#5a5a5a,#b5b5b5);--lock:#5f8a6c;--look:#b89a4a;--flight:#857a9c;--out:#a3a3a3;--soft:light-dark(#efefed,#242424)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em;line-height:1.05}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.top{background:var(--court);color:#fff;padding:14px max(3vw,16px) 0;border-bottom:1px solid var(--line)}
+.top .row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(28px,4vw,40px)}
+.meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+.ctxb{background:#ffffff1a;border:1px solid #ffffff40;border-radius:10px;padding:8px 12px;color:#fff;font-weight:600;min-height:44px}
+.sync{font-size:13px;opacity:.8}
+nav{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+nav a{flex:none;color:#ffffffcc;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:600}
+nav a.on{background:var(--bg);color:var(--ink)}
+nav a.on .ct{background:var(--line);color:var(--ink)}
+nav a .ct{font-size:12px;background:#ffffff2e;color:#fff;border-radius:99px;padding:1px 7px;margin-left:4px}
+main{padding:18px max(3vw,16px) 96px;max-width:1400px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.log{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:18px;align-items:start}
+.side{position:sticky;top:12px}
+.pick{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.pick input{flex:1 1 140px;font-size:22px;font-family:"Barlow Condensed";padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--panel)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:7px 12px;font-size:14px;min-height:38px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-top:12px}
+.tile{position:relative;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--st,var(--line));border-radius:10px;padding:6px 6px 8px 8px;text-align:left;min-height:84px;display:flex;flex-direction:column}
+.tile .num{font-size:34px}
+.tile .nm{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .bar{margin-top:auto;display:flex;gap:2px}
+.tile .bar i{height:5px;flex:1;border-radius:2px;background:var(--line)}
+.tile .bar i.f{background:var(--mut)}
+.tile.sel{outline:3px solid var(--ink);outline-offset:1px}
+.tile.zero{background:repeating-linear-gradient(135deg,var(--panel) 0 8px,var(--soft) 8px 16px)}
+.st-lock{--st:var(--lock)}.st-look{--st:var(--look)}.st-flight{--st:var(--flight)}.st-out{--st:var(--out)}
+.who{display:flex;gap:14px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+.who .big{font-size:64px;color:var(--ink);font-family:"Barlow Condensed";font-weight:700;line-height:.9;min-width:1.6em}
+.who h2{margin:0;font-size:24px}
+.small{font-size:13px;color:var(--mut)}
+.grp{margin:10px 0 4px;font-size:13px;font-weight:600;color:var(--mut)}
+.sk{border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:7px 10px;font-size:14px;min-height:38px}
+.sk.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rate{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px 0 6px}
+.rate button{border:0;border-radius:10px;min-height:64px;font-family:"Barlow Condensed";font-size:30px;font-weight:700;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.rate button small{font:500 11px Barlow;opacity:.9;margin-top:3px}
+.r1{background:#9a5a52}.r2{background:#a98361}.r3{background:#8c8c8c}.r4{background:#6a8a72}.r5{background:#4a6852}
+textarea,.in{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);font-size:16px}
+textarea{min-height:64px;resize:vertical}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:10px 14px;font-weight:600;min-height:44px}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
+.stb{border:2px solid var(--c);background:transparent;border-radius:10px;padding:8px;font-size:14px;font-weight:600;min-height:44px}
+.stb.on{background:var(--c);color:#fff}
+.recent{list-style:none;padding:0;margin:8px 0 0;font-size:14px}
+.recent li{padding:6px 0;border-top:1px solid var(--line);display:flex;gap:8px;align-items:baseline}
+.pill{display:inline-block;min-width:26px;text-align:center;border-radius:6px;color:#fff;font-weight:700;font-size:13px;padding:1px 6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:flex;gap:14px;align-items:center;z-index:60;box-shadow:0 6px 20px #0004;max-width:calc(100% - 32px)}
+.eb{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--ink);white-space:nowrap}
+.eb-no{background:#9a5a52;color:#fff}.eb-oa{background:var(--look);color:#fff}.eb-up{background:var(--soft)}
+.qe{display:grid;gap:8px;padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.qe select{width:auto;padding:8px}
+.qe .chip{min-width:48px;font-weight:600}
+.cklbl{display:flex;gap:6px;align-items:center;font-size:14px;min-height:38px}
+.cklbl input{width:20px;height:20px}
+.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:55;display:flex;align-items:center;gap:8px;background:var(--ink);color:var(--bg);border:0;border-radius:14px;padding:10px 16px;min-height:52px;font-weight:600;box-shadow:0 6px 20px #0003;max-width:min(320px,calc(100% - 32px))}
+.fab span{font-weight:400;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fab:disabled{opacity:.35;cursor:default;box-shadow:none}
+@media(max-width:600px){.toast{bottom:84px}}
+.toast[hidden],.intro[hidden]{display:none}
+.toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:start}
+.col{background:var(--soft);border-radius:14px;padding:10px;min-height:200px;border-top:6px solid var(--c)}
+.col h3{margin:0 0 2px;font-size:22px}
+.col.drag{outline:3px dashed var(--c)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;cursor:grab}
+.card .num{font-size:30px;grid-row:span 2}
+.card .avg{font-family:"Barlow Condensed";font-size:22px;font-weight:700}
+.card select{grid-column:2/4;font-size:13px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tools .in{width:auto;flex:1 1 200px}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--soft)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+.cb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cb h3{margin:0 0 4px;font-size:24px}
+.cbi{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.cbi .num{font-size:28px;min-width:2.2ch}
+.cbi .gap{font-size:13px;color:var(--acc-ink)}
+.cbi button{margin-left:auto}
+dialog{border:0;border-radius:16px;padding:0;width:min(760px,calc(100% - 24px));max-height:calc(100% - 24px);background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:#0008}
+.dh{background:var(--court);color:#fff;padding:16px 18px;display:flex;gap:14px;align-items:center}
+.dh .num{font-size:64px}
+.db{padding:16px 18px;display:grid;gap:16px}
+.f3{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+label.l{font-size:13px;color:var(--mut);display:block}
+.bars{display:grid;gap:4px}
+.br{display:grid;grid-template-columns:9em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:14px}
+.br .t{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.br .t i{display:block;height:100%;background:var(--mut);border-radius:6px}
+.br .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.br.g{font-weight:600;margin-top:6px}
+.br.g .t i{background:var(--ink)}
+.guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.guide h3{margin:0 0 6px;font-size:22px}
+.guide dl{margin:0}.guide dt{font-weight:600;margin-top:8px}.guide dd{margin:0;color:var(--mut);font-size:15px}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.intro{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:max(4vh,20px) max(4vw,16px)}
+.intro .box{max-width:760px;margin:0 auto;display:grid;gap:22px}
+.intro h2{font-size:clamp(34px,5vw,48px);margin:0}
+.intro h3{margin:0 0 8px;font-size:22px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-width:78px;min-height:56px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:6px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.opt b{font-family:"Barlow Condensed";font-size:24px;line-height:1}
+.opt small{font-size:12px;color:var(--mut)}
+.opt.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opt.on small{color:inherit;opacity:.75}
+.step{display:flex;gap:8px;align-items:center}
+.step input{width:110px;text-align:center;font-family:"Barlow Condensed";font-size:30px;font-weight:700;padding:6px}
+.step button{width:52px;height:52px;font-size:24px}
+.go{font-size:20px;min-height:56px;padding:12px 28px}
+@media(max-width:1000px){.board{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.cb{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.log{grid-template-columns:minmax(0,1fr)}.side{position:static;order:-1}.tiles{max-height:46vh;overflow:auto}.guide{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.who .big{font-size:52px}th,td{padding:7px 6px;font-size:13px}.br{grid-template-columns:7em minmax(0,1fr) 3em}}
+@media(prefers-reduced-motion:no-preference){.tile{transition:transform .12s}.tile:active{transform:scale(.96)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="row">
+    <h1>Tryout Evaluator</h1>
+    <div class="meta">
+      <button class="ctxb" id="ctxB">Set up tryout</button>
+      <span class="sync" id="sync">Connecting…</span>
+    </div>
+  </div>
+  <nav id="nav">
+    <a href="#log" data-v="log">Log</a>
+    <a href="#board" data-v="board">Decision board</a>
+    <a href="#players" data-v="players">Search &amp; review</a>
+    <a href="#circle-back" data-v="circle-back">Circle back <span class="ct" id="cbCt">0</span></a>
+    <a href="#export" data-v="export">Export</a>
+    <a href="#setup" data-v="setup">Roster &amp; criteria</a>
+  </nav>
+</header>
+<main>
+  <section class="view" id="v-log">
+    <div class="log">
+      <div>
+        <div class="pick">
+          <input id="jump" inputmode="numeric" placeholder="Player # then Enter" autocomplete="off" aria-label="Jump to player number">
+          <div class="chips" id="tfilt"></div>
+        </div>
+        <div class="tiles" id="tiles"></div>
+      </div>
+      <aside class="side panel" id="entry"></aside>
+    </div>
+  </section>
+  <section class="view" id="v-board">
+    <p class="small" style="margin-top:0">Drag cards between columns, or use the menu on each card. Score = average of category averages. Double-click a card for the full profile.</p>
+    <div id="bTop"></div><div class="board" id="board"></div>
+  </section>
+  <section class="view" id="v-players">
+    <div class="tools">
+      <input class="in" id="q" placeholder="Search player # or note text" aria-label="Search">
+      <select class="in" id="fpos" aria-label="Position"></select>
+      <select class="in" id="fst" aria-label="Category"></select>
+      <select class="in" id="fsort" aria-label="Sort"></select>
+    </div>
+    <div class="tbl"><table id="ptbl"></table></div>
+    <h2 style="margin:22px 0 8px">Matching observation notes</h2>
+    <div class="panel" id="notehits"></div>
+  </section>
+  <section class="view" id="v-circle-back">
+    <div class="row2" style="margin-bottom:12px">
+      <label for="thr">Limited means fewer than</label>
+      <select class="in" id="thr" style="width:auto"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>8</option></select>
+      <span>observations</span>
+      <label class="row2"><input type="checkbox" id="hideOut" checked> Hide "not in consideration"</label>
+    </div>
+    <div class="cb" id="cb"></div>
+  </section>
+  <section class="view" id="v-export">
+    <div class="guide">
+      <div class="panel">
+        <h3>Excel workbook</h3>
+        <p>One file with three sheets: <b>Summary</b> (one row per player with category, score, every skill average and notes), <b>Observations</b> (every rating and note) and <b>Rating scale</b>. Opens in Excel, Numbers and Google Sheets (File → Import).</p>
+        <label class="row2" style="margin-bottom:10px"><input type="checkbox" id="xAll"> Include every age group, not just the current one</label>
+        <button class="btn pri" id="xlsx">Download .xlsx</button>
+        <p class="small" id="xMsg"></p>
+      </div>
+      <div class="panel">
+        <h3>Paste into Google Sheets</h3>
+        <p>Copies the table to your clipboard. Click cell A1 in a blank sheet and paste: every column lands in place.</p>
+        <div class="row2"><button class="btn" id="cpS">Copy summary</button><button class="btn" id="cpO">Copy observations</button></div>
+        <textarea id="expTxt" readonly style="display:none;margin-top:10px;min-height:140px" aria-label="Export text"></textarea>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="v-setup">
+    <div class="guide">
+      <div class="panel">
+        <h3>Add players</h3>
+        <p class="small">Players are identified by number only, with positions and age group. Positions are quickest to set from the Log panel. Logging an unknown number also adds it.</p>
+        <div class="row2"><input class="in" id="rf" inputmode="numeric" placeholder="From" style="width:90px"><input class="in" id="rt" inputmode="numeric" placeholder="To" style="width:90px"><button class="btn pri" id="addRange">Add range</button></div>
+        <div class="f3" style="margin-top:10px">
+          <input class="in" id="anum" inputmode="numeric" placeholder="Player #">
+          <select class="in" id="apos" aria-label="Position"></select>
+          <select class="in" id="aage" aria-label="Age group"></select>
+          <label class="cklbl"><input type="checkbox" id="alate"> Late birthday</label>
+        </div>
+        <button class="btn pri" id="addOne" style="margin-top:8px">Save player</button>
+        <h3 style="margin-top:20px">Demo data</h3>
+        <p class="small">Try the app with 24 example players in the current age group. Demo rows are tagged and remove cleanly.</p>
+        <div class="row2"><button class="btn" id="demoAdd">Load demo</button><button class="btn" id="demoDel">Remove demo</button></div>
+        <h3 style="margin-top:20px">Rating scale</h3>
+        <div class="bars" id="scale"></div>
+      </div>
+      <div class="panel">
+        <h3>What to look for</h3>
+        <div id="crit"></div>
+      </div>
+      <div class="panel">
+        <h3>Position emphasis</h3>
+        <dl id="posg"></dl>
+      </div>
+      <div class="panel">
+        <h3>How high-performance programs evaluate</h3>
+        <p>Provincial and national programs (Volleyball Canada / Team BC identification matrices, USA Volleyball HP) assess three things: <b>physical</b> attributes, <b>skill</b>, and <b>high-performance potential</b>, which centres on cue reading and decision-making. University men's programs add training habits, coachability and contribution to team environment. Judge current ability and ceiling separately: a tall, raw younger player can outrank a polished smaller one.</p>
+        <p class="small">Tips: evaluate every player every session, rate what you saw rather than reputation, and log notes on the moments that change your mind.</p>
+        <p class="small">Sources: <a href="https://volleyballbc.org/wp-content/uploads/2025/02/Team-BC-Selection-Criteria-2024.pdf">Team BC criteria</a> · <a href="https://varsityblues.ca/sports/2021/8/3/mens-volleyball-selection-criteria.aspx">U of T men's selection criteria</a> · <a href="https://usavolleyball.org/story/seeking-the-next-generation-of-olympians-defining-an-indoor-high-performance-athlete/">USA Volleyball HP athlete</a> · <a href="https://coachingvb.com/volleyball-try-out-player-assessment">Coaching Volleyball</a> · <a href="https://jvavolleyball.org/by-the-numbers-what-to-evaluate-players-on-at-tryouts-this-season">JVA</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="intro" id="intro" hidden></div>
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast" hidden></div>
+<button class="fab" id="undoF" disabled title="Undo last action (Ctrl/⌘+Z)">↶ Undo<span id="undoL"></span></button>
+<script>
+{
+const GROUPS=[
+ {k:'tech',n:'Technical',s:[['serve','Serve','Toss consistency, pace and aggression vs. error rate, hitting zones, jump serve.'],['pass','Serve receive','Platform angle, passes to target under pressure, owns seams, handles jump-spin.'],['set','Setting / hands','Clean contact, tempo and location, out-of-system hands, footwork to the ball.'],['attack','Attack','Approach timing, arm swing, shot range, scoring vs. a block, out-of-system swings.'],['block','Block','Footwork along the net, hands over and penetrating, closes seams, touches.'],['dig','Defense','Low base, reads the hitter\'s arm, pursuit, controlled digs up and inside.'],['trans','Transition','Off the net fast, free ball, cover, ready to attack after defending.']]},
+ {k:'phys',n:'Physical',s:[['size','Size / reach','Height, standing reach, block touch for the position.'],['jump','Jump','Approach and block jump, repeatability late in drills.'],['speed','Speed / agility','First step, efficient footwork, change of direction.'],['arm','Arm speed','Velocity and heaviness of the ball on attack and serve.']]},
+ {k:'iq',n:'Game IQ',s:[['read','Reading','Cue recognition: setter body, hitter approach, early movement.'],['dec','Decisions','Shot selection, risk management, right choice for the score.'],['sys','Systems','Knows rotations, coverage and positional responsibilities.']]},
+ {k:'char',n:'Character',s:[['comp','Competitiveness','Wants the ball in big moments, raises level in games.'],['coach','Coachability','Applies feedback rep to rep, listens, asks questions.'],['work','Work rate','Effort between reps, chases every ball, hustle in drills.'],['comm','Communication','Calls the ball, talks, organises teammates, leadership.'],['comp2','Composure','Response after an error, body language, resets fast.']]}];
+const SK={};GROUPS.forEach(g=>g.s.forEach(([k,n,d])=>SK[k]={k,n,d,g:g.k}));
+const STAT=[['none','Unsorted','var(--mut)'],['lock','Lock — roster','var(--lock)'],['look','Another look','var(--look)'],['flight','Offer risk','var(--flight)'],['out','Not in consideration','var(--out)']];
+const STN=Object.fromEntries(STAT.map(s=>[s[0],s]));
+const POS=['?','OH','OPP','MB','S','L','DS'];
+const AGES=['12U','13U','14U','15U','16U','17U','18U','U19','U21','Open'];
+const POSG=[['OH','Serve receive, attack (in and out of system), defense, all-around reliability.'],['OPP','Attack volume and power, block on the left side, serve pressure.'],['MB','Block footwork and reads, quick-tempo attack, transition speed, serve.'],['S','Hands consistency, decisions and distribution, leadership and composure, block on the right.'],['L','Serve receive, defense, communication and organising the back row.'],['DS','Defense, serve receive, serve, energy off the bench.']];
+const RL=['','Well below','Below','At level','Above','Elite'];
+const RD=['','Clear liability at this level','Inconsistent, needs development','Solid for this age/level','Strength, would start','Standout, high-performance level'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DB=null,ROOT=null,mode='loading';
+const S={players:{},obs:{},groups:{}};
+const CUR={g:null,t:1};
+const UI={sel:null,skill:'attack',filt:'all',tags:new Set(),undo:null};
+try{const u=JSON.parse(localStorage.getItem('tryout-ui')||'{}');if(u.skill&&SK[u.skill])UI.skill=u.skill;if(AGES.includes(u.g)){CUR.g=u.g;CUR.t=u.t||1}}catch(e){}
+const saveUI=()=>{try{localStorage.setItem('tryout-ui',JSON.stringify({skill:UI.skill,g:CUR.g,t:CUR.t}))}catch(e){}};
+const pidFor=n=>CUR.g+'-'+n;
+const plistG=g=>Object.values(S.players).filter(p=>p.g===g).sort((a,b)=>a.num-b.num);
+const plist=()=>plistG(CUR.g);
+const findP=n=>plist().find(p=>p.num===n);
+const obsOf=id=>Object.values(S.obs).filter(o=>o.pid===id).sort((a,b)=>b.ts-a.ts);
+const posA=p=>Array.isArray(p.pos)?p.pos:(p.pos&&p.pos!=='?'?[p.pos]:[]);
+function ageOpts(g){if(g==='18U')return['17U','18U','OA'];const i=AGES.indexOf(g);return[AGES[i-1],g,AGES[i+1]].filter(Boolean)}
+const ageLbl=a=>a==='OA'?'Overage (graduated)':a;
+const ageShort=p=>p.age?(p.age==='OA'?'OA':p.age)+(p.late?' LB':''):'';
+function elig(p,g){const a=p.age;if(!a)return{k:'',t:''};
+ if(a==='OA'){if(g!=='18U')return{k:'no',t:'Not eligible'};return p.late?{k:'ok',t:'Overage · late birthday'}:{k:'oa',t:'Overage · counts toward limit'}}
+ const ia=AGES.indexOf(a),ig=AGES.indexOf(g);if(ia<0||ig<0)return{k:'',t:''};
+ const d=ia-ig;if(d<0)return{k:'up',t:'Playing up'};if(d===0)return{k:'ok',t:''};if(d===1&&p.late)return{k:'ok',t:'Eligible · late birthday'};return{k:'no',t:d===1?'Not eligible unless late birthday':'Not eligible'}}
+const ebadge=p=>{const e=elig(p,p.g||CUR.g);return e.t?`<span class="eb eb-${e.k}">${e.t}</span>`:''};
+function ageSel(p){const o=ageOpts(p.g||CUR.g);if(p.age&&!o.includes(p.age))o.push(p.age);return '<option value="">Age group</option>'+o.map(a=>`<option value="${esc(a)}" ${a===p.age?'selected':''}>${esc(ageLbl(a))}</option>`).join('')}
+const posChips=(p,attr)=>POS.slice(1).map(x=>`<button class="chip ${posA(p).includes(x)?'on':''}" ${attr}="${x}">${x}</button>`).join('');
+const togPos=(p,x)=>{const a=posA(p);UI.act=`#${p.num} position ${x}`;putP({...p,pos:a.includes(x)?a.filter(y=>y!==x):POS.filter(y=>y===x||a.includes(y))})};
+const oaLimit=()=>{const g=S.groups[CUR.g];return g&&g.oaLimit!=null?g.oaLimit:2};
+const desc=p=>[posA(p).join('/'),ageShort(p)].filter(Boolean).join(' · ');
+function stats(id){const os=obsOf(id),by={},gs={};os.forEach(o=>{if(o.r&&SK[o.skill])(by[o.skill]=by[o.skill]||[]).push(o.r)});
+ const sk={};for(const k in by)sk[k]=by[k].reduce((a,b)=>a+b,0)/by[k].length;
+ GROUPS.forEach(g=>{const v=g.s.map(s=>sk[s[0]]).filter(x=>x!=null);if(v.length)gs[g.k]=v.reduce((a,b)=>a+b,0)/v.length});
+ const gv=Object.values(gs);return{n:os.length,os,sk,gs,ov:gv.length?gv.reduce((a,b)=>a+b,0)/gv.length:null,relook:os.some(o=>(o.tags||[]).includes('Re-look'))}}
+const f1=v=>v==null?'–':v.toFixed(1);
+/* storage: each evaluator's own private workspace */
+function persist(){if(mode!=='local')return;try{localStorage.setItem('tryout-data',JSON.stringify(S))}catch(e){}}
+const chains={},pend={players:{},obs:{},groups:{}};let active=0;const waiters=[];
+const slot=()=>active<4?(active++,Promise.resolve()):new Promise(r=>waiters.push(r));
+const free=()=>{const w=waiters.shift();if(w)w();else active--};
+function write(col,id,data){if(mode!=='db'){persist();return}
+ const ref=ROOT.collection(col).doc(id),k=col+'/'+id;pend[col][id]=data;
+ const run=()=>data?ref.set(data):ref.delete();
+ chains[k]=(chains[k]||Promise.resolve()).then(async()=>{await slot();try{try{await run()}catch(e){if(e&&e.code==='unavailable'){await new Promise(r=>setTimeout(r,400+Math.random()*600));await run()}else throw e}}catch(e){toast('Save failed: '+(e&&e.code||'error'))}finally{if(pend[col][id]===data)delete pend[col][id];free()}})}
+let grp=null,UNDOING=false;const UNDO=[];
+function rec(col,id){if(UNDOING)return;if(!grp){grp={label:UI.act||'last change',ch:[],seen:new Set()};UI.act=null;queueMicrotask(()=>{if(grp&&grp.ch.length){UNDO.push(grp);if(UNDO.length>100)UNDO.shift()}grp=null;updUndo()})}
+ const k=col+'/'+id;if(grp.seen.has(k))return;grp.seen.add(k);const pv=S[col][id];grp.ch.push({col,id,prev:pv?JSON.parse(JSON.stringify(pv)):null})}
+function undo(){const g=UNDO.pop();if(!g){toast('Nothing to undo');return}UNDOING=true;try{g.ch.slice().reverse().forEach(c=>{if(c.prev){c.col==='players'?putP(c.prev):putO(c.prev)}else{c.col==='players'?delP(c.id):delO(c.id)}})}finally{UNDOING=false}
+ if(dlg.open){const id=dlg.dataset.id;S.players[id]?openP(id):dlg.close()}updUndo();toast('Undid: '+g.label)}
+function updUndo(){const g=UNDO[UNDO.length-1];$('#undoF').disabled=!g;$('#undoL').textContent=g?g.label:''}
+$('#undoF').addEventListener('click',undo);
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!(e.target.closest&&e.target.closest('input,textarea,select'))){e.preventDefault();undo()}});
+function putP(p){rec('players',p.id);S.players[p.id]=p;write('players',p.id,{...p});render()}
+function delP(id){rec('players',id);delete S.players[id];write('players',id,null);render()}
+function putO(o){rec('obs',o.id);S.obs[o.id]=o;write('obs',o.id,{...o});render()}
+function delO(id){rec('obs',id);delete S.obs[id];write('obs',id,null);render()}
+function putG(g){S.groups[g.id]=g;write('groups',g.id,{...g})}
+function ensureP(n){const ex=findP(n);if(ex)return ex;const p={id:pidFor(n),g:CUR.g,num:n,pos:[],age:CUR.g,late:false,notes:'',status:'none',ts:Date.now()};putP(p);return p}
+let loaded=false;
+function goLocal(msg){mode='local';try{const d=JSON.parse(localStorage.getItem('tryout-data')||'{}');['players','obs','groups'].forEach(c=>Object.assign(S[c],d[c]||{}))}catch(e){}$('#sync').textContent=msg;loaded=true;render();if(!$('#intro').hidden&&!introTouched)rIntro()}
+async function boot(){let db=null,uid=null;try{if(window.claude&&window.claude.use){db=await window.claude.use('db');const u=await window.claude.use('user');uid=u?await u.id():null}}catch(e){}
+ if(!db||!uid){goLocal('Saved in this browser only');return}
+ DB=db;ROOT=db.doc('data/users/'+uid+'/ws/tryouts');mode='db';let got=0;
+ const tm=setTimeout(()=>{$('#sync').textContent='Can\'t reach saved data yet…'},10000);
+ const on=(col,bit)=>ROOT.collection(col).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]={...d.data(),id:d.id}});for(const id in pend[col]){if(pend[col][id])m[id]={...pend[col][id]};else delete m[id]}S[col]=m;
+  if(!s.metadata.fromCache){got|=bit;if(got===7){clearTimeout(tm);loaded=true;$('#sync').textContent='Saved privately to your account';if(!$('#intro').hidden&&!introTouched)rIntro()}}render()},e=>{clearTimeout(tm);$('#sync').textContent='Saving stopped ('+(e&&e.code)+')'});
+ on('players',1);on('obs',2);on('groups',4)}
+/* toast */
+let tt;function toast(msg,undo){const t=$('#toast');t.innerHTML='<span>'+esc(msg)+'</span>'+(undo?'<button id="undoB">Undo</button>':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
+$('#toast').addEventListener('click',e=>{if(e.target.id==='undoB'){undo();$('#toast').hidden=true}});
+/* intro */
+const IN={g:null,n:40,t:1};let introTouched=false;
+function grpInfo(g){const gd=S.groups[g]||{};const ps=plistG(g);const ts=Object.values(S.obs).filter(o=>o.g===g).map(o=>o.t||1);return{count:gd.count||ps.length||0,tryout:gd.tryout||(ts.length?Math.max(...ts):0),players:ps.length,obs:ts.length}}
+function openIntro(){IN.g=CUR.g||null;if(IN.g){const i=grpInfo(IN.g);IN.n=i.count||40;IN.t=CUR.t||i.tryout||1}introTouched=false;$('#intro').hidden=false;rIntro()}
+function rIntro(){if(IN.g&&!introTouched){const i=grpInfo(IN.g);if(i.count)IN.n=i.count}const i=IN.g?grpInfo(IN.g):null;
+ $('#intro').innerHTML=`<div class="box"><div><h2>Start a tryout</h2><p class="small" style="margin:6px 0 0">Your evaluations are private to you. Other coaches using this page keep their own.${loaded?'':' Loading your saved data…'}</p></div>
+ <div class="panel"><h3>Age group</h3><div class="opts">${AGES.map(a=>{const x=grpInfo(a);return `<button class="opt ${IN.g===a?'on':''}" data-ig="${a}"><b>${a}</b><small>${x.players?x.players+' players':'&nbsp;'}</small></button>`}).join('')}</div></div>
+ <div class="panel"><h3>Number of players</h3><div class="step"><button class="btn" data-in="-1" aria-label="Fewer">−</button><input class="in" id="inN" inputmode="numeric" value="${IN.n}" aria-label="Number of players"><button class="btn" data-in="1" aria-label="More">+</button></div>
+ <p class="small" style="margin:8px 0 0" id="inHint">Creates players numbered 1 to ${IN.n}.${i&&i.players>IN.n?' Players above '+IN.n+' already exist and are kept.':''}</p></div>
+ <div class="panel"><h3>Tryout number</h3><div class="opts">${[1,2,3,4,5,6].map(t=>`<button class="opt ${IN.t===t?'on':''}" data-it="${t}"><b>${t}</b><small>${i&&i.tryout===t?'latest':'&nbsp;'}</small></button>`).join('')}</div>
+ <p class="small" style="margin:8px 0 0">Every rating is tagged with this tryout, so you can compare sessions in the export.</p></div>
+ <div class="row2"><button class="btn pri go" id="inGo" ${IN.g?'':'disabled'}>${IN.g?`Start ${IN.g} · Tryout ${IN.t}`:'Pick an age group'}</button>${CUR.g?'<button class="btn" id="inX">Cancel</button>':''}</div></div>`}
+$('#intro').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.ig){introTouched=true;IN.g=t.dataset.ig;const i=grpInfo(IN.g);IN.n=i.count||40;IN.t=i.tryout||1;rIntro()}
+ else if(t.dataset.it){introTouched=true;IN.t=+t.dataset.it;rIntro()}
+ else if(t.dataset.in){introTouched=true;IN.n=Math.max(1,Math.min(200,(parseInt($('#inN').value,10)||0)+ +t.dataset.in));rIntro()}
+ else if(t.id==='inX')$('#intro').hidden=true;
+ else if(t.id==='inGo')startTryout()});
+$('#intro').addEventListener('input',e=>{if(e.target.id==='inN'){introTouched=true;const v=parseInt(e.target.value,10);if(v>0&&v<=200){IN.n=v;$('#inHint').textContent='Creates players numbered 1 to '+v+'.'}}});
+function startTryout(){if(!IN.g)return;UI.act=`${IN.g} setup`;CUR.g=IN.g;CUR.t=IN.t;UI.sel=null;saveUI();
+ let k=0;for(let n=1;n<=IN.n;n++)if(!findP(n)){ensureP(n);k++}
+ const old=S.groups[CUR.g]||{};if(old.count!==IN.n||(old.tryout||0)<CUR.t)putG({id:CUR.g,g:CUR.g,count:IN.n,tryout:Math.max(old.tryout||0,CUR.t),ts:Date.now()});
+ $('#intro').hidden=true;location.hash='log';render();toast(`${CUR.g} · Tryout ${CUR.t}${k?' · added '+k+' players':''}`)}
+$('#ctxB').onclick=openIntro;
+/* routing */
+const VIEWS=['log','board','players','circle-back','export','setup'];
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'log';document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));render()}
+addEventListener('hashchange',route);
+/* render */
+function cbData(){const thr=+$('#thr').value,hide=$('#hideOut').checked;const r={zero:[],lim:[],gap:[]};
+ plist().forEach(p=>{if(hide&&p.status==='out')return;const st=stats(p.id);const miss=GROUPS.filter(g=>st.gs[g.k]==null).map(g=>g.n);
+ if(st.n===0)r.zero.push([p,st,miss]);else if(st.n<thr||st.relook)r.lim.push([p,st,miss]);else if(miss.length)r.gap.push([p,st,miss])});return r}
+function render(){$('#ctxB').textContent=CUR.g?`${CUR.g} · Tryout ${CUR.t} · ${plist().length} players`:'Set up tryout';
+ const v=location.hash.slice(1)||'log';const c=cbData();$('#cbCt').textContent=c.zero.length+c.lim.length;
+ if(v==='log'||!VIEWS.includes(v))rLog();if(v==='board')rBoard();if(v==='players')rPlayers();if(v==='circle-back')rCB(c);if(v==='setup')rSetup()}
+function rLog(){const F=[['all','All'],['unseen','Unseen'],['none','Unsorted'],['lock','Lock'],['look','Another look'],['flight','Offer risk']];
+ $('#tfilt').innerHTML=F.map(f=>`<button class="chip ${UI.filt===f[0]?'on':''}" data-f="${f[0]}">${f[1]}</button>`).join('');
+ const ps=plist().filter(p=>UI.filt==='all'||(UI.filt==='unseen'?!obsOf(p.id).length:p.status===UI.filt));
+ $('#tiles').innerHTML=ps.length?ps.map(p=>{const n=obsOf(p.id).length;return `<button class="tile st-${esc(p.status)} ${n?'':'zero'} ${UI.sel===p.id?'sel':''}" data-p="${esc(p.id)}"><span class="num">${esc(p.num)}</span><span class="nm">${esc(desc(p))||'&nbsp;'}</span><span class="bar">${[1,2,3,4,5,6].map(i=>`<i class="${n>=i*2-1?'f':''}"></i>`).join('')}</span></button>`}).join(''):`<div class="empty" style="grid-column:1/-1">${!CUR.g?'<button class="btn pri" data-intro="1">Set up a tryout</button>':plist().length?'No players match this filter.':'No players yet. Type a player number above or add a range under Roster &amp; criteria.'}</div>`;
+ const p=S.players[UI.sel];const e=$('#entry');
+ const skills=GROUPS.map(g=>`<div class="grp">${g.n}</div><div class="chips">${g.s.map(s=>`<button class="sk ${UI.skill===s[0]?'on':''}" data-s="${s[0]}" title="${esc(s[2])}">${s[1]}</button>`).join('')}</div>`).join('');
+ if(!p||p.g!==CUR.g){e.innerHTML=`<div class="who"><div class="big">#</div><div><h2>Pick a player</h2><div class="small">Tap a tile or type a number. Then choose a skill and tap a rating — it logs instantly.</div></div></div>${skills}`;return}
+ const st=stats(p.id),sn=STN[p.status]||STN.none;const nv=$('#note')?$('#note').value:'';
+ e.innerHTML=`<div class="who"><div class="big">${esc(p.num)}</div><div style="flex:1"><h2>Player ${esc(p.num)}</h2><div class="small">${st.n} obs · score ${f1(st.ov)}</div><div class="small"><span class="dot" style="--c:${sn[2]}"></span>${sn[1]}</div></div><button class="btn" data-open="${esc(p.id)}">Profile</button></div>
+ <div class="qe"><div class="chips" aria-label="Positions">${posChips(p,'data-pos')}</div>
+ <div class="row2"><select class="in" id="qAge" aria-label="Age group">${ageSel(p)}</select><label class="cklbl"><input type="checkbox" id="qLate" ${p.late?'checked':''}> Late birthday</label>${ebadge(p)}</div></div>
+ ${skills}
+ <div class="rate">${[1,2,3,4,5].map(r=>`<button class="r${r}" data-r="${r}">${r}<small>${RL[r]}</small></button>`).join('')}</div>
+ <div class="chips" style="margin:8px 0">${['Standout','Re-look','Concern','In game'].map(t=>`<button class="chip ${UI.tags.has(t)?'on':''}" data-t="${t}">${t}</button>`).join('')}</div>
+ <textarea id="note" placeholder="Optional note — saved with the next rating, or on its own"></textarea>
+ <div class="row2" style="margin-top:8px"><button class="btn pri" id="saveNote">Save note only</button></div>
+ <div class="grp" style="margin-top:14px">Move to</div><div class="stbtns">${STAT.map(s=>`<button class="stb ${p.status===s[0]?'on':''}" style="--c:${s[2]}" data-st="${s[0]}">${s[1]}</button>`).join('')}</div>
+ <ul class="recent">${st.os.slice(0,5).map(oRow).join('')||'<li class="small">No observations yet.</li>'}</ul>`;
+ if(nv&&UI.noteFor===p.id&&!UI.clearNote)$('#note').value=nv;UI.noteFor=p.id;UI.clearNote=false}
+function oRow(o){const s=SK[o.skill];return `<li>${o.r?`<span class="pill r${o.r}">${o.r}</span>`:'<span class="pill" style="background:var(--mut)">✎</span>'}<span><b>${esc(s?s.n:'Note')}</b> ${esc((o.tags||[]).join(', '))} ${o.note?'— '+esc(o.note):''} <span class="small">Tryout ${esc(o.t||1)} · ${new Date(o.ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</span></span></li>`}
+function sel(id){UI.sel=id;UI.tags.clear();render()}
+function logObs(r){const p=S.players[UI.sel];if(!p)return;const n=$('#note');const o={id:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:p.id,g:p.g,num:p.num,skill:r?UI.skill:'',r:r||0,tags:[...UI.tags],note:n?n.value.trim():'',t:CUR.t,ts:Date.now()};
+ if(!r&&!o.note&&!o.tags.length){toast('Write a note or pick a tag first');return}
+ UI.tags.clear();UI.clearNote=true;UI.act=`#${p.num} ${r?SK[o.skill].n+' '+r:'note'}`;putO(o);toast(`#${p.num} ${r?SK[o.skill].n+' '+r:'note'} logged`,()=>delO(o.id))}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.closest('#intro'))return;
+ if(t.dataset.f){UI.filt=t.dataset.f;render()}
+ else if(t.dataset.intro)openIntro();
+ else if(t.dataset.p)sel(t.dataset.p);
+ else if(t.dataset.s){UI.skill=t.dataset.s;saveUI();render()}
+ else if(t.dataset.pos&&!t.closest('dialog')){const p=S.players[UI.sel];if(p)togPos(p,t.dataset.pos)}
+ else if(t.dataset.r)logObs(+t.dataset.r);
+ else if(t.dataset.t){UI.tags.has(t.dataset.t)?UI.tags.delete(t.dataset.t):UI.tags.add(t.dataset.t);t.classList.toggle('on')}
+ else if(t.id==='saveNote')logObs(0);
+ else if(t.dataset.st&&!t.closest('dialog')){const p=S.players[UI.sel];if(p)setStatus(p.id,t.dataset.st)}
+ else if(t.dataset.open)openP(t.dataset.open);
+ else if(t.dataset.go){location.hash='log';sel(t.dataset.go)}});
+document.addEventListener('change',e=>{const id=e.target.id;const inD=e.target.closest('dialog');const p=S.players[inD?dlg.dataset.id:UI.sel];if(!p)return;
+ UI.act=`#${p.num} ${/Age/.test(id)?'age group':'late birthday'}`;if(id==='qAge'||id==='eAge')putP({...p,age:e.target.value});else if(id==='qLate'||id==='eLate')putP({...p,late:e.target.checked});else return;if(inD)openP(p.id)});
+function setStatus(id,s){const p=S.players[id];if(!p||p.status===s)return;const old=p.status;UI.act=`#${p.num} → ${STN[s][1]}`;putP({...p,status:s});toast(`#${p.num} → ${STN[s][1]}`,()=>putP({...S.players[id],status:old}))}
+$('#jump').addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(!CUR.g){openIntro();return}const n=parseInt(e.target.value,10);if(!(n>=0&&n<1000))return;const p=ensureP(n);e.target.value='';location.hash='log';sel(p.id)});
+/* board */
+function rBoard(){const is18=CUR.g==='18U';const oaN=plist().filter(p=>p.status==='lock'&&elig(p,CUR.g).k==='oa').length,lim=oaLimit();
+ $('#bTop').innerHTML=is18?`<div class="row2 panel" style="margin-bottom:12px;padding:10px 14px"><span><b>Overage players locked (graduated, normal birthday):</b> ${oaN} of ${lim} allowed</span>${oaN>lim?'<span class="eb eb-no">Over the limit</span>':''}<label class="row2" style="margin-left:auto">Limit <input class="in" id="oaL" type="number" min="0" max="12" value="${lim}" style="width:80px"></label></div>`:'';
+ $('#board').innerHTML=STAT.map(s=>{const ps=plist().filter(p=>(p.status||'none')===s[0]).map(p=>[p,stats(p.id)]).sort((a,b)=>(b[1].ov||0)-(a[1].ov||0));
+ return `<div class="col" style="--c:${s[2]}" data-col="${s[0]}"><h3>${s[1]}</h3><div class="small">${ps.length} player${ps.length===1?'':'s'}</div>${ps.map(([p,st])=>`<div class="card" draggable="true" data-card="${esc(p.id)}"><span class="num">${esc(p.num)}</span><span class="small">${esc(desc(p))||'—'}</span><span class="avg">${f1(st.ov)}</span><span class="small">${st.n} obs${st.relook?' · re-look':''}</span><span>${['no','oa'].includes(elig(p,CUR.g).k)?ebadge(p):''}</span><select data-mv="${esc(p.id)}" aria-label="Move player ${esc(p.num)}">${STAT.map(x=>`<option value="${x[0]}" ${x[0]===s[0]?'selected':''}>${x[1]}</option>`).join('')}</select></div>`).join('')}</div>`}).join('')}
+const bd=$('#board');
+bd.addEventListener('change',e=>{if(e.target.dataset.mv)setStatus(e.target.dataset.mv,e.target.value)});
+$('#bTop').addEventListener('change',e=>{if(e.target.id!=='oaL')return;const v=Math.max(0,parseInt(e.target.value,10)||0);const old=S.groups[CUR.g]||{id:CUR.g,g:CUR.g,count:plist().length,tryout:CUR.t};putG({...old,oaLimit:v,ts:Date.now()});render()});
+bd.addEventListener('dragstart',e=>{const c=e.target.closest('[data-card]');if(c)e.dataTransfer.setData('text/plain',c.dataset.card)});
+bd.addEventListener('dragover',e=>{const c=e.target.closest('.col');if(c){e.preventDefault();c.classList.add('drag')}});
+bd.addEventListener('dragleave',e=>{const c=e.target.closest('.col');if(c&&!c.contains(e.relatedTarget))c.classList.remove('drag')});
+bd.addEventListener('drop',e=>{const c=e.target.closest('.col');if(!c)return;e.preventDefault();c.classList.remove('drag');setStatus(e.dataTransfer.getData('text/plain'),c.dataset.col)});
+bd.addEventListener('dblclick',e=>{const c=e.target.closest('[data-card]');if(c)openP(c.dataset.card)});
+/* players */
+$('#fpos').innerHTML='<option value="">All positions</option>'+POS.filter(p=>p!=='?').map(p=>`<option>${p}</option>`).join('');
+$('#fst').innerHTML='<option value="">All categories</option>'+STAT.map(s=>`<option value="${s[0]}">${s[1]}</option>`).join('');
+$('#fsort').innerHTML=[['num','Sort: player #'],['ov','Sort: score'],['n','Sort: fewest obs'],...Object.values(SK).map(s=>[s.k,'Sort: '+s.n])].map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('');
+['#q','#fpos','#fst','#fsort'].forEach(s=>$(s).addEventListener('input',render));
+function rPlayers(){const q=$('#q').value.trim().toLowerCase(),fp=$('#fpos').value,fs=$('#fst').value,so=$('#fsort').value;
+ let rows=plist().filter(p=>(!fp||posA(p).includes(fp))&&(!fs||p.status===fs)).map(p=>[p,stats(p.id)]);
+ if(q)rows=rows.filter(([p,st])=>String(p.num)===q||(p.notes||'').toLowerCase().includes(q)||st.os.some(o=>(o.note||'').toLowerCase().includes(q)));
+ const key=so==='num'?r=>r[0].num:so==='ov'?r=>-(r[1].ov??-1):so==='n'?r=>r[1].n:r=>-(r[1].sk[so]??-1);rows.sort((a,b)=>key(a)-key(b));
+ $('#ptbl').innerHTML=`<thead><tr><th>#</th><th>Pos</th><th>Age group</th><th>Eligibility</th><th>Category</th>${GROUPS.map(g=>`<th>${g.n}</th>`).join('')}<th>Score</th><th>Obs</th></tr></thead><tbody>${rows.map(([p,st])=>{const s=STN[p.status]||STN.none;return `<tr data-row="${esc(p.id)}"><td class="n"><b>${esc(p.num)}</b></td><td>${esc(posA(p).join('/')||'—')}</td><td>${esc(ageShort(p)||'—')}</td><td>${ebadge(p)}</td><td><span class="dot" style="--c:${s[2]}"></span>${s[1]}</td>${GROUPS.map(g=>`<td class="n">${f1(st.gs[g.k])}</td>`).join('')}<td class="n"><b>${f1(st.ov)}</b></td><td class="n">${st.n}</td></tr>`}).join('')||'<tr><td colspan="11" class="empty">No players match.</td></tr>'}</tbody>`;
+ const ids=new Set(plist().map(p=>p.id));const hits=q?Object.values(S.obs).filter(o=>ids.has(o.pid)&&(o.note||'').toLowerCase().includes(q)).sort((a,b)=>b.ts-a.ts):[];
+ $('#notehits').innerHTML=q?(hits.length?`<ul class="recent">${hits.map(o=>`<li><b class="num" style="font-size:20px;min-width:2.4ch">#${esc(o.num)}</b>${oRow(o).slice(4)}`).join('')}</ul>`:'<div class="small">No notes contain that text.</div>'):'<div class="small">Type in the search box to find notes, e.g. “quick arm” or “late to block”.</div>'}
+$('#ptbl').addEventListener('click',e=>{const r=e.target.closest('[data-row]');if(r)openP(r.dataset.row)});
+/* circle back */
+['#thr','#hideOut'].forEach(s=>$(s).addEventListener('change',render));
+function rCB(c){const item=([p,st,miss])=>`<div class="cbi"><span class="num">${esc(p.num)}</span><span><b>${esc(desc(p))||'Player '+esc(p.num)}</b><br><span class="gap">${st.n?st.n+' obs · ':''}${st.relook?'flagged re-look · ':''}${!st.n?'no observations yet':miss.length?'nothing on '+miss.join(', ').toLowerCase():'all areas seen'}</span></span><button class="btn" data-go="${esc(p.id)}">Log</button></div>`;
+ const col=(t,d,a)=>`<div class="panel"><h3>${t} <span class="small">${a.length}</span></h3><div class="small" style="margin-bottom:6px">${d}</div>${a.map(item).join('')||'<div class="empty">Nobody here.</div>'}</div>`;
+ $('#cb').innerHTML=col('Not seen yet','Zero observations.',c.zero)+col('Limited','Below the threshold, or tagged “Re-look”.',c.lim)+col('Blind spots','Enough obs, but a whole category is unrated.',c.gap)}
+/* setup */
+$('#apos').innerHTML=POS.map(p=>`<option value="${p}">${p==='?'?'Position':p}</option>`).join('');
+function rSetup(){if(CUR.g){const v=$('#aage').value;$('#aage').innerHTML=ageSel({g:CUR.g,age:v||CUR.g})}$('#crit').innerHTML=GROUPS.map(g=>`<h3 style="font-size:18px;margin-top:12px">${g.n}</h3><dl>${g.s.map(s=>`<dt>${s[1]}</dt><dd>${s[2]}</dd>`).join('')}</dl>`).join('');
+ $('#posg').innerHTML=POSG.map(p=>`<dt>${p[0]}</dt><dd>${p[1]}</dd>`).join('');
+ $('#scale').innerHTML=[1,2,3,4,5].map(r=>`<div class="br"><span><span class="pill r${r}">${r}</span> ${RL[r]}</span><span class="small">${RD[r]}</span><span></span></div>`).join('')}
+const needG=()=>{if(!CUR.g){openIntro();return true}return false};
+$('#addRange').onclick=()=>{if(needG())return;const a=parseInt($('#rf').value,10),b=parseInt($('#rt').value,10);if(!(a>=0&&b>=a&&b-a<=200)){toast('Enter a valid range (max 200)');return}UI.act=`add players ${a}–${b}`;let k=0;for(let n=a;n<=b;n++)if(!findP(n)){ensureP(n);k++}toast(`Added ${k} players`)};
+$('#addOne').onclick=()=>{if(needG())return;const n=parseInt($('#anum').value,10);if(!(n>=0&&n<1000)){toast('Enter a player number');return}UI.act=`save player ${n}`;const p=findP(n)||{id:pidFor(n),g:CUR.g,num:n,status:'none',notes:'',pos:[],age:CUR.g,late:false,ts:Date.now()};const ap=$('#apos').value,pa=posA(p);putP({...p,pos:ap!=='?'&&!pa.includes(ap)?POS.filter(y=>y===ap||pa.includes(y)):pa,age:$('#aage').value||p.age||CUR.g,late:$('#alate').checked||!!p.late});$('#anum').value='';$('#alate').checked=false;toast(`Player ${n} saved`)};
+$('#demoAdd').onclick=()=>{if(needG())return;UI.act='load demo';let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;const now=Date.now(),sts=['none','lock','look','flight','out'];
+ for(let i=0;i<24;i++){const n=101+i,id=pidFor(n);if(S.players[id])continue;const base=2+rnd()*2.6;
+  const ao=ageOpts(CUR.g),pp=[POS[1+(i%6)]];if(i%4===1)pp.push(POS[1+((i+2)%6)]);putP({id,g:CUR.g,num:n,pos:POS.filter(x=>pp.includes(x)),age:i%5===2?ao[0]:i%7===3?ao[ao.length-1]:CUR.g,late:i%7===3&&i%2===1,notes:'',status:i<14?'none':sts[i%5],demo:true,ts:now});
+  const k=i%5===0?0:1+Math.floor(rnd()*6);for(let j=0;j<k;j++){const sk=Object.keys(SK)[Math.floor(rnd()*19)];const r=Math.max(1,Math.min(5,Math.round(base+rnd()*1.6-.8)));
+  putO({id:'d'+CUR.g+n+'x'+j,pid:id,g:CUR.g,num:n,skill:sk,r,tags:r===5&&rnd()>.5?['Standout']:[],note:j===0&&rnd()>.6?(r>=4?'Quick arm, heavy ball':'Late to the block, footwork crossing'):'',t:CUR.t,ts:now-j*60000-i*1000,demo:true})}}
+ toast('Demo loaded: sample players 101–124');};
+$('#demoDel').onclick=()=>{UI.act='remove demo';Object.values(S.obs).filter(o=>o.demo).forEach(o=>delO(o.id));Object.values(S.players).filter(p=>p.demo).forEach(p=>delP(p.id));toast('Demo removed')};
+/* export */
+function sumRows(all){const gs=all?AGES.filter(a=>plistG(a).length):[CUR.g];const r1=v=>v==null?'':Math.round(v*100)/100;const rows=[['Tryout age group','Player #','Positions','Player age group','Late birthday','Eligibility','Category','Score','Observations','Re-look',...GROUPS.map(g=>g.n+' avg'),...Object.values(SK).map(s=>s.n),'Notes']];
+ gs.forEach(g=>plistG(g).forEach(p=>{const st=stats(p.id);const el=elig(p,g);rows.push([g,p.num,posA(p).join('/'),p.age?ageLbl(p.age):'',p.late?'Yes':'',el.t||(p.age?'Eligible':''),STN[p.status||'none'][1],r1(st.ov),st.n,st.relook?'Yes':'',...GROUPS.map(x=>r1(st.gs[x.k])),...Object.keys(SK).map(k=>r1(st.sk[k])),p.notes||''])}));return rows}
+function obsRows(all){const ids=new Set((all?Object.values(S.players):plist()).map(p=>p.id));const rows=[['Age group','Tryout','Player #','Positions','Area','Skill','Rating','Rating meaning','Tags','Note','Date','Time']];
+ Object.values(S.obs).filter(o=>ids.has(o.pid)).sort((a,b)=>a.ts-b.ts).forEach(o=>{const p=S.players[o.pid]||{},s=SK[o.skill],d=new Date(o.ts);rows.push([o.g||p.g||'',o.t||1,o.num,posA(p).join('/'),s?GROUPS.find(g=>g.k===s.g).n:'',s?s.n:'Note',o.r||'',o.r?RL[o.r]:'',(o.tags||[]).join(', '),o.note||'',d.toLocaleDateString(),d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})])});return rows}
+let xlsxP=null;const loadX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=()=>{xlsxP=null;rej()};document.head.appendChild(s)}));
+function saveBlob(buf,fn){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('#xlsx').onclick=async()=>{if(needG())return;const m=$('#xMsg');m.textContent='Preparing…';
+ try{let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){dl=null}
+  const X=await loadX();const all=$('#xAll').checked;const wb=X.utils.book_new();
+  const add=(rows,name,w)=>{const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,i)=>({wch:w&&w[i]||Math.max(8,String(h).length+2)}));ws['!autofilter']={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:rows[0].length-1}})};X.utils.book_append_sheet(wb,ws,name)};
+  const sr=sumRows(all);add(sr,'Summary',{[sr[0].length-1]:50});add(obsRows(all),'Observations',{9:50});
+  add([['Rating','Label','Meaning'],...[1,2,3,4,5].map(r=>[r,RL[r],RD[r]])],'Rating scale',[8,14,40]);
+  const buf=X.write(wb,{bookType:'xlsx',type:'array'});const d=new Date();const fn=`tryouts-${all?'all':CUR.g}-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.xlsx`;
+  if(dl)await dl.save({filename:fn,data:buf});else saveBlob(buf,fn);m.textContent='Saved '+fn}
+ catch(e){m.textContent=e&&e.code==='declined'?'Download cancelled.':'Couldn\'t build the file'+(e&&e.code?' ('+e.code+')':'')+'. Use the copy buttons instead.'}};
+async function copyRows(rows,label){const txt=rows.map(r=>r.map(v=>String(v??'').replace(/[\t\n\r]+/g,' ')).join('\t')).join('\n');
+ try{await navigator.clipboard.writeText(txt);toast(label+' copied — paste into cell A1');$('#expTxt').style.display='none'}catch(e){const ta=$('#expTxt');ta.style.display='block';ta.value=txt;ta.select();toast('Select the text below and copy it')}}
+$('#cpS').onclick=()=>{if(!needG())copyRows(sumRows($('#xAll').checked),'Summary')};
+$('#cpO').onclick=()=>{if(!needG())copyRows(obsRows($('#xAll').checked),'Observations')};
+/* profile dialog */
+const dlg=$('#dlg');
+function openP(id){const p=S.players[id];if(!p)return;const st=stats(id);
+ dlg.innerHTML=`<div class="dh"><span class="num">${esc(p.num)}</span><div style="flex:1"><h2 style="margin:0;font-size:28px">Player ${esc(p.num)}</h2><div>${esc(p.g)} · ${st.n} observations · score ${f1(st.ov)}</div></div><button class="btn" id="dx">Close</button></div>
+ <div class="db"><div class="qe"><div class="chips" aria-label="Positions">${posChips(p,'data-dpos')}</div><div class="row2"><select class="in" id="eAge" aria-label="Age group">${ageSel(p)}</select><label class="cklbl"><input type="checkbox" id="eLate" ${p.late?'checked':''}> Late birthday</label>${ebadge(p)}</div></div>
+ <div><label class="l" for="eT">Overall notes (fit, offer, follow-up)</label><textarea id="eT">${esc(p.notes)}</textarea></div>
+ <div class="row2"><button class="btn pri" id="eS">Save notes</button><button class="btn" data-go="${esc(id)}" id="eL">Log for this player</button><button class="btn" id="eD" style="margin-left:auto">Delete player</button></div>
+ <div class="stbtns">${STAT.map(s=>`<button class="stb ${p.status===s[0]?'on':''}" style="--c:${s[2]}" data-dst="${s[0]}">${s[1]}</button>`).join('')}</div>
+ <div class="bars">${GROUPS.map(g=>`<div class="br g"><span>${g.n}</span><span class="t"><i style="width:${(st.gs[g.k]||0)*20}%"></i></span><span class="v">${f1(st.gs[g.k])}</span></div>`+g.s.map(s=>`<div class="br"><span>${s[1]}</span><span class="t"><i style="width:${(st.sk[s[0]]||0)*20}%"></i></span><span class="v">${f1(st.sk[s[0]])}${st.sk[s[0]]!=null?' ·'+st.os.filter(o=>o.skill===s[0]&&o.r).length:''}</span></div>`).join('')).join('')}</div>
+ <div><h3 style="margin:0">Observations</h3><ul class="recent">${st.os.map(o=>oRow(o).replace(/<\/li>$/,`<button class="btn" style="margin-left:auto;min-height:32px;padding:2px 8px" data-dobs="${esc(o.id)}" aria-label="Delete observation">✕</button></li>`)).join('')||'<li class="small">None yet.</li>'}</ul></div></div>`;
+ if(!dlg.open)dlg.showModal();dlg.dataset.id=id}
+dlg.addEventListener('click',e=>{const id=dlg.dataset.id,p=S.players[id];const t=e.target.closest('button');if(e.target===dlg||(t&&t.id==='dx')){dlg.close();return}if(!t||!p)return;
+ if(t.id==='eS'){UI.act=`#${p.num} notes`;putP({...p,notes:$('#eT').value.trim()});toast('Saved');openP(id)}
+ else if(t.dataset.dpos){togPos(p,t.dataset.dpos);openP(id)}
+ else if(t.id==='eL')dlg.close();
+ else if(t.id==='eD'){if(t.dataset.sure){UI.act=`delete #${p.num}`;obsOf(id).forEach(o=>delO(o.id));delP(id);dlg.close();toast('Player deleted')}else{t.dataset.sure=1;t.textContent='Tap again to delete'}}
+ else if(t.dataset.dst){setStatus(id,t.dataset.dst);openP(id)}
+ else if(t.dataset.dobs){const o=S.obs[t.dataset.dobs];UI.act=`delete #${p.num} observation`;delO(o.id);toast('Observation deleted',()=>putO(o));openP(id)}});
+route();openIntro();boot();
+}
+</script>
+</body>
+</html>
